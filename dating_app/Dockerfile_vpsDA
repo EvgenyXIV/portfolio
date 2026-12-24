@@ -1,0 +1,65 @@
+# Базовый образ для Python
+# https://hub.docker.com/_/python
+FROM python:3.12-slim
+
+# Устанавливаем рабочую директорию (после этого "." или "/staffmanager"- адреса рабочей директории в контейнере)
+WORKDIR /usr/src/dating_app
+
+# Запрещаем копирование файлов .pyc и .pyo, которые создаются при компиляции
+ENV PYTHONDONTWRITEBYTECODE=1
+# Запрещаем вывод stdout stderr для логов 
+ENV PYTHONUNBUFFERED=1
+
+# Установка системных зависимостей
+# gcc                           Пакет может понадобиться для компиляции C/C++ - приложений
+# libpq-dev                     Пакет разработки для PostgreSQL (нужен для psycopg2)
+# postgresql-client             Клиентские утилиты PostgreSQL (нужны для создания базы данных)
+# netcat-openbsd                Пакет для тестирования сетевого взаимодействия и доступа к портам
+# rm -rf /var/lib/apt/lists/*   Очищаем кэш apt после установки
+RUN apt-get update && apt-get install -y \
+    gcc \
+    libpq-dev \
+    postgresql-client \
+    netcat-openbsd \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Устанавливаем Python зависимости
+# Сначала копируем requirements.txt из текущей директории проекта в рабочую директорию контейнера для кэширования
+COPY ./requirements.txt .
+
+# Обновляем pip и устанавливаем зависимости
+RUN pip install --upgrade pip
+
+# Отключаем кэш pip, чтобы не увеличивать размер Docker-образа
+RUN pip install --no-cache-dir -r requirements.txt
+
+## Копируем все файлы проекта из текущей папки на диске в рабочую директорию контейнера
+COPY . .
+# На всякий случай, если в редакторе Windows изменялся файл entrypoint.sh, 
+# то удаляем символы возврата каретки "\r" в конце строк для совместимости формата файла с Linux.
+# Удаление знаков возврата каретки "\r" в конце строк (в среде windows \r\n, в Linux только \n).
+# Конвертация формата EOL (Windows -> Linux)
+# Get-Content — читает содержимое файла
+# Foreach-Object — обрабатывает каждую строку
+# -replace — заменяет символы
+# Set-Content — записывает изменённое содержимое обратно
+# в среде Linux для совместимости после правки в Windows
+RUN sed -i 's/\r$//g' /usr/src/dating_app/entrypoint_vpsDA.sh
+
+# Даём право запуска файла entrypoint_vpsDA.sh на исполнение в среде Docker-desktop (Unix)
+RUN chmod +x /usr/src/dating_app/entrypoint_vpsDA.sh
+
+# Создание директории для медиа файлов
+RUN mkdir -p /usr/src/dating_app/media/user_photos
+RUN mkdir -p /usr/src/dating_app/staticfiles
+
+# Создаём группу и пользователя для запуска контейнера от имени непривилегированного пользователя djangouser
+RUN if ! getent group djangouser >/dev/null; then groupadd --system djangouser; fi
+RUN if ! getent passwd djangouser >/dev/null; then useradd --system --create-home --gid djangouser djangouser; fi
+# Установка разрешений на рабочий каталог-Переключение на пользователя djangouser-Запуск команды в сервисе docker_compose
+RUN chown -R djangouser:djangouser /usr/src/dating_app
+USER djangouser
+
+# Точка входа
+ENTRYPOINT ["/usr/src/dating_app/entrypoint_vpsDA.sh"]

@@ -1,0 +1,40 @@
+# Виртуальное окружение
+.venv/
+
+# Переменные окружения
+.env*
+
+# Сгенерированные файлы Django
+*.log
+staticfiles/
+media/
+
+
+# SQLite
+*.sqlite3
+
+# Кэши Python
+__pycache__/
+*.py[cod]
+
+# Кэш ruff
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Служебные файлы Windows
+*.ini
+
+
+# Экстра файлы
+Z_extra/
+Backup_rdp_onedash/

@@ -1,0 +1,28 @@
+# Виртуальное окружение
+.venv/
+
+# Переменные окружения
+.env*
+.env.*
+
+# Сгенерированные файлы Django
+staticfiles/
+media/
+
+
+# SQLite
+*.sqlite3
+
+# Кэши Python
+__pycache__/
+*.py[cod]
+
+# Кэш ruff
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+.vscode/

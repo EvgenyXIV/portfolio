@@ -1,0 +1,142 @@
+# Версия с caddy для внешнего доступа к сервисам
+# version: '3.8'
+
+services:
+  # Общая база данных
+  db:
+    image: postgres:15-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data/
+    environment:
+      POSTGRES_USER: ${SQL_USER}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD}
+      POSTGRES_DB: moneycollect # Первая БД создаётся автоматически, остальные - при запуске своих web-сервисов
+    restart: unless-stopped
+    healthcheck:
+      # Двойной знак $$ нужен, чтобы Compose передал переменную внутрь контейнера PostgreSQL, а не подставлял её при обработке YAML
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis
+  redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Проект Money Collect
+  web_app1:
+    build:
+      context: ./money_collect
+      dockerfile: Dockerfile_vpsMC
+    command: python manage.py runserver 0.0.0.0:8000
+    expose: [8000] # Только документируем порт для внутреннего доступа
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./.env
+      - ./.env.app1
+
+    volumes:
+      - moneycollect_media:/usr/src/money_collect/media
+      - moneycollect_static:/usr/src/money_collect/staticfiles
+
+    restart: unless-stopped
+
+  celery_worker_app1:
+    build:
+      context: ./money_collect
+      dockerfile: Dockerfile_vpsMC
+    command: celery -A money_collect worker -l info -P gevent
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./.env
+      - ./.env.app1
+    environment:
+      RUN_MIGRATIONS: "false"
+
+    restart: unless-stopped
+
+  # Проект Staff Manager
+  web_app2:
+    build:
+      context: ./staffmanager
+      dockerfile: Dockerfile_vpsSM
+    command: python manage.py runserver 0.0.0.0:8000
+    expose: [8000] # Только документируем порт для внутреннего доступа
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./.env
+      - ./.env.app2
+
+    volumes:
+      - staffmanager_media:/usr/src/staffmanager/media
+      - staffmanager_static:/usr/src/staffmanager/staticfiles
+    restart: unless-stopped
+
+  # Проект Dating App
+  web_app3:
+    build:
+      context: ./dating_app
+      dockerfile: Dockerfile_vpsDA
+    command: daphne -b 0.0.0.0 -p 8000 dating_app.asgi:application
+    expose: [8000] # Только документируем порт для внутреннего доступа
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./.env
+      - ./.env.app3
+
+    volumes:
+      - dating_media:/usr/src/dating_app/media
+      - dating_static:/usr/src/dating_app/staticfiles
+    restart: unless-stopped
+
+  # Добавляем сервис caddy
+  caddy:
+    image: caddy:latest
+    ports:
+      - "80:80"       		# Для получения сертификатов Let's Encrypt
+      - "127.0.0.1:8444:443"    # Зашифрованное соединение, выпускаем через тоннел sslh
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+      - staffmanager_media:/srv/staffmanager/media:ro   # Только чтение фото из media
+      - staffmanager_static:/srv/staffmanager/staticfiles:ro
+      - dating_media:/srv/dating_app/media:ro           # Только чтение фото из media
+      - dating_static:/srv/dating_app/staticfiles:ro
+      - moneycollect_media:/srv/money_collect/media:ro  # Только чтение фото из media
+      - moneycollect_static:/srv/money_collect/staticfiles:ro
+    restart: unless-stopped
+    depends_on:
+      - web_app1
+      - web_app2
+      - web_app3
+      
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+  moneycollect_media:
+  moneycollect_static:
+  dating_media:
+  staffmanager_media:
+  staffmanager_static:
+  dating_static:

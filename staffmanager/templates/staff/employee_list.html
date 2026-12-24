@@ -1,0 +1,34 @@
+<!-- НАСЛЕДНИК ШАБЛОНА base.html -->
+{% extends "base.html" %}
+
+{% block content %}
+
+    <h1>СПИСОК СОТРУДНИКОВ.</h1>
+    <h1>Всего сотрудников: {{ staff_list_length }}</h1>
+    <h2>{{ staff_last4 }}</h2><br><br>
+  
+        <ul>                                             
+            {% for employee in staff %}  <!-- teg for Вывод неупорядоченного (ul) маркированного (если <li></li>) (по умолчанию) списка -->
+
+                {% include 'includes/employee_card.html' %} <!--    всё содержание цикла for вынесли в отдельный файл 
+                                                            staffmanager\templates\includes\employee_card.html -->             
+            
+                {% empty %}        <!-- тег % empty % - для вывода сообщения при запрошенном в цикле пустом или не найденном массиве -->
+            <li>Список сотрудников пустой</li>
+            {% endfor %}
+        </ul>
+    
+        <!-- Пагинация -->
+    <div class="pagination">
+        {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}">Предыдущая</a>
+        {% endif %}
+        
+        Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+        
+        {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}">Следующая</a>
+        {% endif %}
+    </div>
+
+{% endblock %}

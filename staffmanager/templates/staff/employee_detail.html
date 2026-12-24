@@ -1,0 +1,7 @@
+<!-- НАСЛЕДНИК ШАБЛОНА base.html -->
+{% extends "base.html" %}
+{% block content %}
+    <h1>ПОДРОБНОСТИ О СОТРУДНИКЕ</h1>
+        {% include 'includes/employee_header.html' %}<br> <!--всё содержание блока header вынесли в отдельный файл 
+                                                        staffmanager\templates\includes\employee_header.html-->
+{% endblock %}

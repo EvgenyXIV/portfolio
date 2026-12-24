@@ -1,0 +1,57 @@
+# Файл настройки маршрутов.
+
+# EMAIL
+{
+   email example@example.ru # Здесь может быть адрес для сообщений о проблемах SSL-сертификатов от Let s Encrypt
+    }
+
+
+
+# MoneyCollect
+app1.evgenyxiv-api-dev.ru {
+    handle_path /media/* {
+        root * /srv/money_collect/media
+        file_server
+    }
+    handle_path /static/* {
+        root * /srv/money_collect/staticfiles
+        file_server
+    }
+
+    handle {
+    reverse_proxy web_app1:8000
+    }
+}
+
+# StaffManager
+app2.evgenyxiv-api-dev.ru {
+    handle_path /media/* {
+        root * /srv/staffmanager/media
+        file_server
+    }
+    handle_path /static/* {
+        root * /srv/staffmanager/staticfiles
+        file_server
+    }
+
+    handle {
+        reverse_proxy web_app2:8000
+    }
+}
+
+# DatingApp
+app3.evgenyxiv-api-dev.ru {
+    handle_path /media/* {
+        root * /srv/dating_app/media
+        file_server
+    }
+
+    handle_path /static/* {
+    root * /srv/dating_app/staticfiles
+    file_server
+    }
+
+    handle {
+        reverse_proxy web_app3:8000
+    }
+}

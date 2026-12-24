@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Вход</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 400px; margin: 50px auto; padding: 20px; }
+        input, button, select { width: 100%; padding: 10px; margin: 5px 0; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        .social-buttons { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+        .social-buttons button { flex: 1; }
+        .google { background: #db4437; }
+        .yandex { background: #ffcc00; color: black; }
+        .mailru { background: #168de2; }
+    </style>
+</head>
+<body>
+    <h1>Вход в систему</h1>
+    <p id="socialLinkMessage" style="display: none; color: #b26a00;">
+        Аккаунт с таким email уже зарегистрирован.
+        Войдите, используя email/пароль, чтобы подтвердить привязку аккаунта в соцсети.
+    </p>
+    <form id="loginForm">
+        <input type="email" id="email" placeholder="Email" required>
+        <input type="password" id="password" placeholder="Пароль" required>
+        <button type="submit">Войти</button>
+    </form>
+
+    <div id="socialLinkConfirm" style="display: none;">
+        <p>Вход выполнен успешно. Подтвердите привязку социальной учётной записи.</p>
+        <button type="button" id="confirmSocialLinkButton">
+            Подтвердить привязку аккаунта
+        </button>
+    </div>
+    
+    <div class="social-buttons">
+        <a href="/accounts/google/login/"><button type="button" class="google">Войти через Google (WEB)</button></a>
+        <a href="/api/auth/social/google/login/"><button type="button" class="google">Войти через Google (JWT)</button></a>
+        <a href="/accounts/yandex/login/"><button type="button" class="yandex">Войти через Yandex(WEB)</button></a>
+        <a href="/api/auth/social/yandex/login/"><button type="button" class="yandex">Войти через Yandex (JWT)</button></a>
+        <a href="/accounts/mailru/login/"><button type="button" class="mailru">Войти через Mail.ru(WEB)</button></a>
+        <a href="/api/auth/social/mailru/login/"><button type="button" class="mailru">Войти через Mail.ru (JWT)</button></a>
+    </div>
+    
+    <p><a href="/register/">Нет аккаунта? Зарегистрироваться (без выдачи JWT)</a></p>
+
+    <script>
+        // Проверяем, требуется ли привязка Яндекса
+        const urlParams = new URLSearchParams(window.location.search);
+
+        if (urlParams.get('social_link') === 'pending') {
+            document.getElementById('socialLinkMessage').style.display = 'block';
+
+            // Скрываем все кнопки социальной авторизации
+            document.querySelector('.social-buttons').style.display = 'none';
+
+            // Скрываем ссылку на регистрацию
+            document.querySelector('a[href="/register/"]').style.display = 'none';
+
+            // Очищаем поля после возможного автозаполнения браузером
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    document.getElementById('email').value = '';
+                    document.getElementById('password').value = '';
+                }, 300);
+            });
+        }
+
+        // Поиск элемента "id=loginForm", ожидание события 'submit' (кнопка "Войти") и вызов асинхронной функции {...}
+        // e.preventDefault() - предотвращает стандартную обработку формы - в апи кастомная обработка формы
+        // Отправляем (POST) в запросе данные из полей вода  в формате json (JSON.stringify)
+        // Если отправленные данные из формы совпадают с сохранёнными - выдаются токены, которые возвращаются 
+        // в json-формате (response.json()) и сохраняются в localStorage, далее редирект на "/"
+        // и  
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const response = await fetch('/api/token/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    email: document.getElementById('email').value,
+                    password: document.getElementById('password').value
+                })
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                localStorage.setItem('access_token', data.access);
+                localStorage.setItem('refresh_token', data.refresh);
+
+                // Добавляем привязку соцаккаунта только после проверки права на него
+                if (urlParams.get('social_link') === 'pending') {
+                    // Скрываем сообщение о необходимости войти
+                    document.getElementById('socialLinkMessage').style.display = 'none';
+                    // Показываем блок подтверждения привязки
+                    document.getElementById('socialLinkConfirm').style.display = 'block';
+                    // Скрываем форму входа
+                    document.getElementById('loginForm').style.display = 'none'; 
+                } else {              
+                    alert('Успешный вход!');
+                    window.location.href = '/';
+                }
+
+            } else {
+                alert('Ошибка входа');
+            }
+        });
+
+
+        document.getElementById('confirmSocialLinkButton').addEventListener('click', async function() {
+            const button = this;
+
+            button.disabled = true;
+
+            try {
+                const response = await fetch('/api/auth/social/link/confirm/', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${localStorage.getItem('access_token')}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({})
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    alert(data.message);
+                    window.location.href = '/';
+                } else {
+                    alert(data.error || 'Не удалось привязать социальную учётную запись');
+                    button.disabled = false;
+                }
+
+            } catch (error) {
+                console.error('Ошибка привязки:', error);
+                alert('Ошибка соединения с сервером');
+                button.disabled = false;
+            }
+        });
+    </script>
+
+    <div style="margin-top: 20px; padding: 10px; background: #f5f5f5; border-radius: 5px;">
+        <p><small>Тестовые данные:</small></p>
+<!--        <p><small>👑 Суперпользователь: ***@***.ru / ****</small></p>           -->
+        <p><small>👥 Тестовые пользователи: user_{id}@ example.com / password</small></p>
+        <p>
+            <small>
+                <a href="/unregister/" style="color: #f44336;">🗑️ Удалить аккаунт</a> |
+                <a href="/api/users/unregister/" style="color: #666;">API версия</a>
+            </small>
+        </p>
+    </div>
+
+</body>
+</html>

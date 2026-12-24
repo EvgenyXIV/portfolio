@@ -1,0 +1,66 @@
+# Базовый образ для Python
+# https://hub.docker.com/_/python
+FROM python:3.12-slim
+
+# Устанавливаем рабочую директорию (после этого "." или "/money_collect"- адреса рабочей директории в контейнере)
+WORKDIR /usr/src/money_collect/
+
+# файлы .pyc могут содержать чувствительную информацию, 
+# и их включение в образ может быть нежелательным.
+# Запрещаем их копирование
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Запрещаем вывод stdout stderr вместо их настройки для логирования
+# Так меньше ошибок и нет риска потери данных при удалении контейнера
+ENV PYTHONUNBUFFERED=1
+
+# Устанавливаем системные зависимости (curl, postgresql-client)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        curl \
+        postgresql-client && \
+    rm -rf /var/lib/apt/lists/*         # Удаляем кэш apt после установки
+
+# Устанавливаем Python зависимости
+# Сначала копируем requirements.txt в рабочую директорию для кэширования
+COPY ./requirements.txt .
+
+# Обновляем pip и устанавливаем зависимости
+RUN pip install --upgrade pip
+
+# Параметр --no-cache-dir не указываем, кэширование не происходит по умолчанию 
+# при установке в Docker-образе, что может привести к проблемам с зависимостями.
+RUN pip install -r requirements.txt
+
+# Копируем все файлы проекта из текущей папки на диске в рабочую директорию контейнера
+COPY . .
+# На всякий случай, если в редакторе Windows изменялся файл entrypoint.sh, 
+# то удаляем символы возврата каретки "\r" в конце строк для совместимости формата файла с Linux.
+# Удаление знаков возврата каретки "\r" в конце строк (в среде windows \r\n, в Linux толко \n).
+# Конвертация формата EOL (Windows -> Linux)
+# Get-Content — читает содержимое файла
+# Foreach-Object — обрабатывает каждую строку
+# -replace — заменяет символы
+# Set-Content — записывает изменённое содержимое обратно
+# в среде Linux для совместимости после правки в Windows
+RUN sed -i 's/\r$//g' /usr/src/money_collect/entrypoint_vpsMC.sh
+
+# Даём право запуска файла entrypoint.sh на исполнение в среде Docker-desctop (Unix)
+RUN chmod +x /usr/src/money_collect/entrypoint_vpsMC.sh
+
+# Создаём группу и пользователя для запуска Celery от имени непривилегированного пользователя djangouser
+RUN if ! getent group djangouser >/dev/null; then groupadd --system djangouser; fi
+RUN if ! getent passwd djangouser >/dev/null; then useradd --system --create-home --gid djangouser djangouser; fi
+
+# Создаём каталоги для статических и медиафайлов
+RUN mkdir -p /usr/src/money_collect/staticfiles \
+            /usr/src/money_collect/media
+
+# Установка разрешений на рабочий каталог-Переключение на пользователя djangouser
+RUN chown -R djangouser:djangouser /usr/src/money_collect
+USER djangouser
+# Запуск Celery worker
+CMD ["celery", "-A", "money_collect", "worker", "-l", "info", "-P", "gevent"]
+
+# Установка точки входа для запуска контейнера в файле entrypoint.sh
+ENTRYPOINT ["/usr/src/money_collect/entrypoint_vpsMC.sh"]
